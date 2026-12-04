@@ -14,6 +14,8 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 from tracker import digest  # noqa: E402
 
+import yaml  # noqa: E402
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
@@ -32,6 +34,10 @@ def main() -> int:
 
     if not args.send:
         print("Preview only (no --send).")
+        return 0
+    first = yaml.safe_load((ROOT / "config.yaml").read_text()).get("digest_start_date")
+    if first and args.today < first:  # date lock: nothing is emailed before the agreed first send
+        print(f"NOT sent: emails are locked until {first} (digest_start_date in config.yaml). Preview only.")
         return 0
     missing = [k for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD") if not os.environ.get(k)]
     if missing or not recipients or not sender:

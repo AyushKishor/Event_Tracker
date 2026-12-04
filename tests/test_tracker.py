@@ -505,7 +505,8 @@ def test_digest_script_never_sends_without_flag_or_settings(tmp_path, monkeypatc
                                      "--preview", str(tmp_path / "p.html"), *a], env=env, capture_output=True, text=True)
     r = run()
     assert r.returncode == 0 and "Preview only" in r.stdout and (tmp_path / "p.html").exists()
-    r = run("--send")
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "send_digest.py"), "--today", "2026-12-20", "--send",
+                        "--preview", str(tmp_path / "p.html")], env=env, capture_output=True, text=True)
     assert r.returncode == 1 and "NOT sent" in r.stderr and "SMTP_HOST" in r.stderr and "EMAIL_TO" in r.stderr
 
 
@@ -587,3 +588,17 @@ def test_email_design_groups_by_month_and_flags_status(tmp_path):
     assert digest._date_block(date(2026, 12, 9), None) == ("DEC", "9")
     empty = digest.render([], today)[2]
     assert "No tracked events fall in this window" in empty
+
+
+def test_digest_is_date_locked_until_first_send_day(tmp_path):
+    import os
+    import subprocess
+    env = {**os.environ, "EMAIL_TO": "a@x.com", "EMAIL_FROM": "me@x.com", "SMTP_HOST": "localhost", "SMTP_USER": "u",
+           "SMTP_PASSWORD": "p"}
+    run = lambda day: subprocess.run([sys.executable, str(ROOT / "scripts" / "send_digest.py"), "--send", "--today", day,
+                                      "--preview", str(tmp_path / "p.html")], env=env, capture_output=True, text=True)
+    for day in ("2026-12-04", "2026-12-14"):          # before the first send day: must not attempt to send at all
+        r = run(day)
+        assert r.returncode == 0 and "NOT sent: emails are locked until 2026-12-15" in r.stdout, (day, r.stdout, r.stderr)
+    r = run("2026-12-15")                             # on the day it tries to send (localhost has no SMTP server: fails)
+    assert "locked" not in r.stdout and r.returncode != 0
