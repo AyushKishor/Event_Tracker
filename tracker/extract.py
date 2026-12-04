@@ -488,6 +488,8 @@ def search_title_ok(name: str, host: str, settings: dict) -> bool:
         return False
     if has_keyword(name, settings.get("skip_words", [])):
         return False  # meetups, webinars, real-estate expos ...
+    if GENERIC_TITLE_RE.match(name):
+        return False  # "PARTNER EXECUTIVE SUMMIT": a heading, not an event name
     if not (EVENT_WORD_RE.search(name) or has_keyword(name, settings.get("always_track", []))
             or has_keyword(name, settings.get("channel_events", []))):
         return False
@@ -625,6 +627,9 @@ SEARCH_JUNK_RE = re.compile(
     r"|our summit partners?|press release|announces?|announced|association|webinar)\b"
     r"|^(meet|join|our|the)\b|^\u2192|\?$|@",
     re.IGNORECASE)
+GENERIC_TITLE_RE = re.compile(
+    r"^(partner|partners|executive|channel|annual|global|national|regional|the)(\s+(partner|partners|executive|channel|summit|"
+    r"conference|forum|event|events|meeting|expo))*$", re.IGNORECASE)
 MOJIBAKE_RE = re.compile(r"[\u00c2\u00c3\u00e2][\u0080-\u00bf\u20ac\u2122\u00a0-\u00ff]|\ufffd|PostalAddress")
 DATE_IN_NAME_RE = re.compile(
     rf"\b{MONTHS}\.?\s+(?:\d{{1,2}}\b|20\d\d)|\b\d{{1,2}}\s*[\u2013-]\s*\d{{1,2}}\b", re.IGNORECASE)

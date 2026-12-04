@@ -517,7 +517,8 @@ def test_search_titles_junk_from_the_dec_2026_run_is_rejected():
             "Z-Wave Alliance @ CES 2027", "International Association of Microsoft Channel Partners",
             "MSP SUMMIT (The 20) January 2027", "AWS re:Invent 2027 dates: not yet announced, Las Vegas",
             "Channel Partners Conference & Expo 2026 Â· Young Channel Leaders", "Investing in the Future of Channel Partners Conference",
-            "CREDAI-MCHI to Host First-Ever Property Expo Exclusively for Channel Partners"]
+            "CREDAI-MCHI to Host First-Ever Property Expo Exclusively for Channel Partners",
+            "PARTNER EXECUTIVE SUMMIT", "Intro to AWS Cloud + Club Kickoff"]
     for t in junk:
         assert not extract.search_title_ok(extract.clean_search_title(t), "", c), t
     good = ["AWS Summit New York City", "Biz Apps Partner Summit", "Smartsheet ENGAGE 2026 Global Partner Summit",
