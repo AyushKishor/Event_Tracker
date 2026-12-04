@@ -566,3 +566,25 @@ def test_event_under_way_counts_and_legacy_date_is_corrected(tmp_path):
 def test_best_of_reinvent_recap_is_not_an_event():
     assert not extract.classify("Best of re:Invent", "AWS", "", "Las Vegas", "", {}, cfg()).keep
     assert extract.classify("Best of Breed Conference", "The Channel Company", "", "Las Vegas", "", {}, cfg()).keep
+
+
+def test_email_design_groups_by_month_and_flags_status(tmp_path):
+    from tracker import digest
+    today = date(2026, 12, 4)
+    path = tmp_path / "t.xlsx"
+    E = lambda n, a, b=None: extract.Event(name=n, start=a, end=b, city="Seattle", region="Seattle", host="AWS",
+                                           companies=["AWS", "Microsoft"], url="https://x.com/" + n.replace(" ", ""))
+    workbook.merge(path, [E("Under Way", date(2026, 11, 30), date(2026, 12, 4)), E("Soon", date(2026, 12, 9)),
+                          E("Later", date(2027, 1, 20), date(2027, 1, 22))], today)
+    rows = digest.upcoming(workbook.load_rows(path), today)
+    subject, text, body = digest.render(rows, today)
+    assert body.index("NOVEMBER 2026") < body.index("DECEMBER 2026") < body.index("JANUARY 2027") or \
+        body.upper().index("NOVEMBER 2026") < body.upper().index("DECEMBER 2026") < body.upper().index("JANUARY 2027")
+    assert "HAPPENING NOW" in body and "THIS WEEK" in body                      # status tags
+    assert "30→4" in body and "20–22" in body                         # date tiles for ranges
+    assert ">AWS<" in body and ">Microsoft<" in body                              # company chips
+    assert "<table" in body and "display:flex" not in body and "grid" not in body  # email-client-safe layout
+    assert "== November 2026 ==" in text and "[HAPPENING NOW]" in text
+    assert digest._date_block(date(2026, 12, 9), None) == ("DEC", "9")
+    empty = digest.render([], today)[2]
+    assert "No tracked events fall in this window" in empty
