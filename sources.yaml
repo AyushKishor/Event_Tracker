@@ -9,6 +9,9 @@
 # host: default Organiser/Host when the page does not state one
 # Named flagships (name + single) whose page shows no date are looked up by web search; if still nothing, they
 # stay in the sheet as 'Date TBD' until a later run finds the date.
+# strict_title: third-party listings (Luma, Meetup, Eventbrite...): keep only titles with a tracked company or a
+#   partner/channel word, no articles / calendars / generic summits
+# lookup: false: do not look this flagship up by web search (multi-city series: a search snippet gets the wrong date)
 # name_prefix: put in front of event names that do not already say who runs them ("World Tour NYC" -> "Salesforce World Tour NYC")
 #
 # Company pages keep every event the company runs (no keyword needed), except Google Cloud, Oracle and SAP:
@@ -32,7 +35,7 @@ sources:
   - {label: Dreamforce, url: "https://www.salesforce.com/dreamforce/", host: Salesforce, name: "Dreamforce", single: true}
   - {label: ServiceNow events, url: "https://www.servicenow.com/events.html", host: ServiceNow}
   - {label: ServiceNow Knowledge, url: "https://www.servicenow.com/events/knowledge.html", host: ServiceNow, name: "ServiceNow Knowledge", single: true}
-  - {label: ServiceNow World Forum, url: "https://www.servicenow.com/events/world-forum.html", host: ServiceNow, name: "ServiceNow World Forum", single: true}
+  - {label: ServiceNow World Forum, url: "https://www.servicenow.com/events/world-forum.html", host: ServiceNow, name: "ServiceNow World Forum", single: true, lookup: false}
   - {label: Oracle events, url: "https://www.oracle.com/events/", host: Oracle, require_keyword: true}
   - {label: Oracle AI World, url: "https://www.oracle.com/ai-world/", host: Oracle, name: "Oracle AI World", single: true}
   - {label: Oracle Customer Edge Summit, url: "https://www.oracle.com/customer-edge-summit/", host: Oracle, name: "Oracle Customer Edge Summit", single: true}
@@ -95,15 +98,15 @@ sources:
 
   # ---- Curated lists / regional (India, Seattle) ----
   - {label: TechCon 365 Seattle, url: "https://www.techcon365.com/Seattle/", host: Microsoft, name: "TechCon 365, DATACON & PWRCON Seattle", single: true}
-  - {label: Seattle AI Week, url: "https://lu.ma/seattle", require_company: true}
-  - {label: New Tech Northwest events, url: "https://www.newtechnorthwest.com/new-tech-events/"}
+  - {label: Seattle AI Week, url: "https://lu.ma/seattle", require_company: true, strict_title: true}
+  - {label: New Tech Northwest events, url: "https://www.newtechnorthwest.com/new-tech-events/", strict_title: true}
 
   # ---- Third-party event sites (location + company searches) ----
-  - {label: Eventbrite Seattle - AWS/Microsoft/Google, url: "https://www.eventbrite.com/d/wa--seattle/aws-microsoft-google-cloud/", require_company: true}
-  - {label: Eventbrite NYC - channel partner, url: "https://www.eventbrite.com/d/ny--new-york/channel-partner/", require_company: true}
-  - {label: Eventbrite Austin - cloud partner, url: "https://www.eventbrite.com/d/tx--austin/cloud-partner/", require_company: true}
-  - {label: Eventbrite SF - cloud partner, url: "https://www.eventbrite.com/d/ca--san-francisco/cloud-partner/", require_company: true}
-  - {label: Luma NYC, url: "https://lu.ma/nyc", require_company: true}
-  - {label: Luma SF, url: "https://lu.ma/sf", require_company: true}
-  - {label: Luma Austin, url: "https://lu.ma/austin", require_company: true}
-  - {label: Meetup Seattle - AWS, url: "https://www.meetup.com/find/?keywords=aws&location=us--wa--Seattle", require_company: true}
+  - {label: Eventbrite Seattle - AWS/Microsoft/Google, url: "https://www.eventbrite.com/d/wa--seattle/aws-microsoft-google-cloud/", require_company: true, strict_title: true}
+  - {label: Eventbrite NYC - channel partner, url: "https://www.eventbrite.com/d/ny--new-york/channel-partner/", require_company: true, strict_title: true}
+  - {label: Eventbrite Austin - cloud partner, url: "https://www.eventbrite.com/d/tx--austin/cloud-partner/", require_company: true, strict_title: true}
+  - {label: Eventbrite SF - cloud partner, url: "https://www.eventbrite.com/d/ca--san-francisco/cloud-partner/", require_company: true, strict_title: true}
+  - {label: Luma NYC, url: "https://lu.ma/nyc", require_company: true, strict_title: true}
+  - {label: Luma SF, url: "https://lu.ma/sf", require_company: true, strict_title: true}
+  - {label: Luma Austin, url: "https://lu.ma/austin", require_company: true, strict_title: true}
+  - {label: Meetup Seattle - AWS, url: "https://www.meetup.com/find/?keywords=aws&location=us--wa--Seattle", require_company: true, strict_title: true}

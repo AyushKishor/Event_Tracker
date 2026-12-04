@@ -1,13 +1,11 @@
 name: Twice-monthly events email
 
-# Sends the events in the next 4 weeks on the 1st (right after the monthly refresh finishes, so the data is fresh)
-# and on the 15th. Manual runs only send an email if you tick "send"; otherwise they just build a preview.
+# Sends the events in the next 4 weeks as soon as each scheduled refresh (1st and 15th) has finished, so the data is
+# fresh. Manual runs only send an email if you tick "send"; otherwise they just build a preview.
 on:
   workflow_run:
-    workflows: ["Monthly event refresh"]
+    workflows: ["Event refresh (1st and 15th)"]
     types: [completed]
-  schedule:
-    - cron: "0 14 15 * *"   # 15th of every month, 14:00 UTC
   workflow_dispatch:
     inputs:
       send:

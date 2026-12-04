@@ -1,8 +1,8 @@
-name: Monthly event refresh
+name: Event refresh (1st and 15th)
 
 on:
   schedule:
-    - cron: "0 13 1 * *"   # 1st of every month, 13:00 UTC
+    - cron: "0 13 1,15 * *"   # 1st and 15th of every month, 13:00 UTC
   workflow_dispatch:
 
 permissions:
@@ -54,6 +54,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A tracker.xlsx 'tracker_*.csv'
-          git commit -m "Monthly event refresh $(date -u +%Y-%m)"
+          git commit -m "Event refresh $(date -u +%Y-%m-%d)"
           git pull --rebase
           git push

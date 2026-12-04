@@ -1,6 +1,7 @@
 """Turn page HTML into Event records and tag companies / regions."""
 from __future__ import annotations
 
+import html
 import json
 import re
 from dataclasses import dataclass, field
@@ -451,6 +452,53 @@ def parse_events(html: str, url: str, settings: dict, source: dict, today: date 
     return results
 
 
+def flagship_matchers(watchlist: list[dict]) -> list[re.Pattern]:
+    """Patterns for the named flagships that have their own page: 'AWS re:Invent' and also 're:Invent 2027 ...'.
+    A search result matching one is a duplicate of that page's (authoritative) row."""
+    out = []
+    for src in watchlist:
+        name, host = src.get("name", ""), src.get("host", "")
+        if len(name) < 6:
+            continue
+        out.append(re.compile(re.escape(name), re.IGNORECASE))
+        if host and name.lower().startswith(host.lower()):
+            short = name[len(host):].strip()
+            # only distinctive short names ("re:Invent", "Knowledge", "Customer Edge Summit"), not "Summit" / "Live"
+            if len(short) >= 9 or " " in short or re.search(r"[^A-Za-z]", short):
+                out.append(re.compile(rf"(?<!\w){re.escape(short)}\W{{0,3}}20\d\d", re.IGNORECASE))
+    return out
+
+
+def is_flagship_copy(name: str, matchers: list[re.Pattern]) -> bool:
+    return any(m.search(name) for m in matchers)
+
+
+def clean_search_title(name: str) -> str:
+    """'Channel Partners Conference &amp; Expo 2026 · Young Channel Leaders' -> 'Channel Partners Conference & Expo 2026'."""
+    name = html.unescape(name)
+    name = re.split(r"\s+[|\u00b7\u2022\u2014]\s+", name)[0]
+    return " ".join(name.split()).strip(" -:|")
+
+
+def search_title_ok(name: str, host: str, settings: dict) -> bool:
+    """Is this search-result title a real event worth a row? Stricter than for the company pages themselves:
+    articles, sales pages, calendars, mojibake and generic 'X Summit' titles are out. Kept: a tracked company in the
+    title or as organiser, a known channel-industry / flagship name, or a partner/channel word in the title."""
+    if len(name) < 8 or SEARCH_JUNK_RE.search(name) or MOJIBAKE_RE.search(name) or DATE_IN_NAME_RE.search(name):
+        return False
+    if has_keyword(name, settings.get("skip_words", [])):
+        return False  # meetups, webinars, real-estate expos ...
+    if not (EVENT_WORD_RE.search(name) or has_keyword(name, settings.get("always_track", []))
+            or has_keyword(name, settings.get("channel_events", []))):
+        return False
+    companies = settings["_companies"]
+    lead_host = re.split(r",| & | and | x | with ", host or "")[0]
+    return bool(detect_companies(name, companies) or (lead_host and detect_companies(lead_host, companies))
+                or has_keyword(name, settings.get("channel_events", []))
+                or has_keyword(name, settings.get("always_track", []))
+                or PARTNER_WORD_RE.search(name))
+
+
 def _keep(ev: Event, raw: list[Event], source: dict, settings: dict, url: str, today: date, horizon: date,
           page_text: str) -> bool:
     """Filter + tag one parsed event in place. True if it belongs in the tracker."""
@@ -462,10 +510,8 @@ def _keep(ev: Event, raw: list[Event], source: dict, settings: dict, url: str, t
     if source.get("strict_year") and str(ev.start.year) not in f"{ev.name} {ev.location_text}":
         return False  # search snippets: only trust dates written with their year
     if source.get("strict_title"):  # search results: page titles, blogs and company names are not events
-        if SEARCH_JUNK_RE.search(ev.name):
-            return False
-        if not (EVENT_WORD_RE.search(ev.name) or has_keyword(ev.name, settings.get("always_track", []))
-                or has_keyword(ev.name, settings.get("channel_events", []))):
+        ev.name = clean_search_title(ev.name)
+        if not search_title_ok(ev.name, ev.host or source.get("host", ""), settings):
             return False
     if (JUNK_NAME_RE.search(ev.name) or ev.name.startswith("http")) and not source.get("name"):
         return False
@@ -572,11 +618,20 @@ def classify(name: str, host: str, text: str, city: str, fmt: str, source: dict,
 JUNK_NAME_RE = re.compile(r"^([A-Z][A-Za-z .']+, [A-Z]{2}$|learn more|register|check out|what.?s next|read more|save the date|see you|sign up|view|explore)\b", re.IGNORECASE)
 SEARCH_JUNK_RE = re.compile(
     r"^(events?|home|calendar|calendar of events|events archive|partner events calendar|ecosystem events)$"
-    r"|\b(faq|what'?s new|what is|a look back|look back|know before|guide|webinars|blog|archive|call for speakers"
-    r"|recap|highlights|\d+ ways|how to|top \d+|best )\b|^(meet|join us)\b|^\u2192",
+    r"|\b(faq|what'?s new|what is|a look back|look back|know before|guide|webinars?|blog|archive|call for speakers"
+    r"|recap|highlights|\d+ ways|how to|top \d+|best|why|investing|exhibit|exhibiting|sponsor(?:ship)?s?|register(?:ed)?"
+    r"|registration|get ready|will outline|comes together|popular events|events? calendar|track|playbook|dates?:"
+    r"|not yet announced|coming to|is coming|join us|meet us|visit us|powered by|tickets?|call for|cfp"
+    r"|our summit partners?|press release|announces?|announced|association|webinar)\b"
+    r"|^(meet|join|our|the)\b|^\u2192|\?$|@",
     re.IGNORECASE)
+MOJIBAKE_RE = re.compile(r"[\u00c2\u00c3\u00e2][\u0080-\u00bf\u20ac\u2122\u00a0-\u00ff]|\ufffd|PostalAddress")
+DATE_IN_NAME_RE = re.compile(
+    rf"\b{MONTHS}\.?\s+(?:\d{{1,2}}\b|20\d\d)|\b\d{{1,2}}\s*[\u2013-]\s*\d{{1,2}}\b", re.IGNORECASE)
+PARTNER_WORD_RE = re.compile(r"\b(partner|partners|channel|msp|isv|gsi|co-?sell|marketplace)\b",
+                             re.IGNORECASE)
 EVENT_WORD_RE = re.compile(
-    r"\b(summit|conference|world|forum|expo|tour|connect|live|week|symposium|meeting|kickoff|devday|days?|"
+    r"\b(summit|conference|world|forum|expo|tour|connect|live|week|symposium|meeting|kickoff|devday|days?|workshop|"
     r"insight|sapphire|knowledge|ignite|invent|dreamforce|next|accelerate|momentum|relate|perform|think|team|"
     r"rising|oktane|explore|xchange|catalyst|icon|shift|tdx|connections|gtc)\b", re.IGNORECASE)
 INVITE_RE = re.compile(r"\b(invite[- ]only|by invitation|invitation only|application[- ]based)\b", re.IGNORECASE)

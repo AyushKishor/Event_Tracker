@@ -22,6 +22,8 @@ def fetch(url: str) -> str | None:
     try:
         r = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en"}, timeout=TIMEOUT)
         r.raise_for_status()
+        if not r.encoding or r.encoding.lower() == "iso-8859-1":  # no charset declared: guess it (avoids "Â·" garbage)
+            r.encoding = r.apparent_encoding or "utf-8"
         return r.text
     except requests.RequestException as e:
         _log(f"  fetch failed: {url}: {e}")

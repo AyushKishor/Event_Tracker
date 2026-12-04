@@ -61,13 +61,13 @@ def test_parse_filters_region_window_and_company():
         ev("AWS Partner Summit", "2027-03-10", "Seattle", "AWS", performer=["Jane Doe"]),
         ev("Random Meetup", "2027-03-10", "Seattle", "Someone"),             # no tracked company
         ev("Google Cloud Partner Day", "2027-03-11", "Chicago", "Google"),   # wrong region
-        ev("Oracle Partner Webinar", "2027-03-12", "", "Oracle",
+        ev("Oracle Partner Virtual Summit", "2027-03-12", "", "Oracle",
            mode="https://schema.org/OnlineEventAttendanceMode"),            # virtual kept
         ev("Salesforce Partner Day", "2029-01-01", "Austin", "Salesforce"),  # outside window
         ev("Past Partner Day", "2026-01-01", "Austin", "Salesforce"),        # past
     ])
     out = extract.parse_events(html, "http://x", cfg(), {"label": "t", "require_company": True}, TODAY)
-    assert [e.name for e in out] == ["AWS Partner Summit", "Google Cloud Partner Day", "Oracle Partner Webinar"]
+    assert [e.name for e in out] == ["AWS Partner Summit", "Google Cloud Partner Day", "Oracle Partner Virtual Summit"]
     aws, google, oracle = out
     assert (google.region, google.companies) == ("Other US", ["Google"])  # out-of-region flagship-style kept
     assert (aws.region, aws.companies, aws.role, aws.speakers) == ("Seattle", ["AWS"], "Host", "Jane Doe")
@@ -506,3 +506,37 @@ def test_digest_script_never_sends_without_flag_or_settings(tmp_path, monkeypatc
     assert r.returncode == 0 and "Preview only" in r.stdout and (tmp_path / "p.html").exists()
     r = run("--send")
     assert r.returncode == 1 and "NOT sent" in r.stderr and "SMTP_HOST" in r.stderr and "EMAIL_TO" in r.stderr
+
+
+def test_search_titles_junk_from_the_dec_2026_run_is_rejected():
+    c = cfg()
+    junk = ["Our summit partners", "Why Exhibit at Channel Partners Conference & Expo 2027",
+            "Get ready for Oracle Customer Edge Summit", "Registration is open for Oracle Customer Edge Summit",
+            "Popular events in Seattle · Events Calendar", "Microsoft Will Outline Marketplace Impact on Channel Partners",
+            "Customer Marketing Summit", "FP&A Summit", "Chief Growth Officer Summit", "Alliance February 2027 Winter Meeting",
+            "Z-Wave Alliance @ CES 2027", "International Association of Microsoft Channel Partners",
+            "MSP SUMMIT (The 20) January 2027", "AWS re:Invent 2027 dates: not yet announced, Las Vegas",
+            "Channel Partners Conference & Expo 2026 Â· Young Channel Leaders", "Investing in the Future of Channel Partners Conference",
+            "CREDAI-MCHI to Host First-Ever Property Expo Exclusively for Channel Partners"]
+    for t in junk:
+        assert not extract.search_title_ok(extract.clean_search_title(t), "", c), t
+    good = ["AWS Summit New York City", "Biz Apps Partner Summit", "Smartsheet ENGAGE 2026 Global Partner Summit",
+            "MCAPS Partner Execution Forum: From Products to Outcomes", "TechMentor", "SaaSify Partner Central Agentic Workshop"]
+    for t in good:
+        assert extract.search_title_ok(t, "", c), t
+    assert extract.clean_search_title("Channel Partners Conference &amp; Expo 2026 · Young Channel Leaders") == \
+        "Channel Partners Conference & Expo 2026"
+
+
+def test_flagship_copies_and_official_site_check():
+    import refresh
+    m = extract.flagship_matchers([{"name": "ServiceNow Knowledge", "host": "ServiceNow"},
+                                   {"name": "Snowflake Summit", "host": "Snowflake"},
+                                   {"name": "AWS re:Invent", "host": "AWS"}])
+    assert extract.is_flagship_copy("Knowledge 2027, Las Vegas", m)
+    assert extract.is_flagship_copy("re:Invent 2027 recap", m)
+    assert not extract.is_flagship_copy("AWS Partner Connect Summit 2026", m)   # "Summit" alone is not a flagship
+    src = {"url": "https://www.servicenow.com/events/knowledge.html"}
+    assert refresh.same_site("https://www.servicenow.com/events/knowledge.html?x=1", src, "ServiceNow")
+    assert not refresh.same_site("https://www.vdura.com/ai-infrastructure-events-calendar/knowledge", src, "ServiceNow")
+    assert not refresh.same_site("https://tradefest.io/en/event/pureaccelerate", {"url": "https://www.purestorage.com/x"}, "Pure Storage")

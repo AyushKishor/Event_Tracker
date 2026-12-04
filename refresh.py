@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import html
+import re
 import sys
+from urllib.parse import urlparse
 from datetime import date
 from pathlib import Path
 
@@ -44,9 +46,17 @@ def snippet_events(hit: dict, src: dict, cfg: dict) -> list[extract.Event]:
     return extract.parse_events(page, hit["url"], cfg, src)
 
 
+def same_site(hit_url: str, src: dict, host: str) -> bool:
+    """Is the search hit on the company's own site (same domain as the source page, or the company's name in it)?"""
+    netloc = urlparse(hit_url).netloc.lower().removeprefix("www.")
+    base = lambda n: ".".join(n.split(".")[-2:])
+    token = re.sub(r"[^a-z0-9]", "", host.lower())
+    return base(netloc) == base(urlparse(src["url"]).netloc.lower().removeprefix("www.")) or (len(token) > 2 and token in netloc)
+
+
 def lookup_by_search(src: dict, cfg: dict) -> list[extract.Event]:
     """Search for one named flagship ("ServiceNow Knowledge 2027") and read its date from the result snippets."""
-    if not sources.search_provider():
+    if not sources.search_provider() or src.get("lookup") is False:
         return []
     today = date.today()
     host = src.get("host", "")
@@ -54,6 +64,8 @@ def lookup_by_search(src: dict, cfg: dict) -> list[extract.Event]:
     short = src["name"][len(host):].strip() if host and src["name"].lower().startswith(host.lower()) else ""
     for year in (today.year, today.year + 1):
         for hit in sources.search(f"{src['name']} {year} dates location", 5):
+            if not same_site(hit["url"], src, host):  # blogs / aggregators repeat stale or wrong dates
+                continue
             for match in filter(None, (src["name"], short)):
                 events = snippet_events(hit, {**src, "name": match, "url": hit["url"], "strict_year": True}, cfg)
                 if events:
@@ -105,6 +117,7 @@ def main() -> int:
 
     if not args.no_discovery:
         known = {s["url"] for s in watchlist}
+        flagship_matchers = extract.flagship_matchers(watchlist)
         for hit in sources.discover(cfg):
             if hit["url"] in known:
                 continue
@@ -113,6 +126,8 @@ def main() -> int:
             events = scrape(src, cfg, render=False)  # hundreds of hits: plain fetch only, keeps the job short
             if not events and hit.get("description"):  # blocked/JS page: the search snippet often has date + city
                 events = snippet_events(hit, src, cfg)
+            # a named flagship has its own page above (the authoritative date): search copies are duplicates
+            events = [e for e in events if not extract.is_flagship_copy(e.name, flagship_matchers)]
             if events:
                 print(f"Discovery: {hit['url']} -> {len(events)} event(s)")
             all_events += events

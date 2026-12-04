@@ -8,7 +8,7 @@ limited to New York, Seattle, India, Bay Area, Texas (plus virtual). Output is `
 **Discovery** for new pages (needs `BRAVE_API_KEY`), tags companies and regions using `config.yaml`, and appends
 only new events. Existing rows are never modified.
 
-GitHub Actions (`.github/workflows/monthly-refresh.yml`) runs this on the 1st of each month and commits the
+GitHub Actions (`.github/workflows/monthly-refresh.yml`) runs this on the 1st and 15th of each month and commits the
 updated workbook. Trigger it manually from the Actions tab (workflow_dispatch). Optional repo secrets: `BRAVE_API_KEY` (Discovery) and
 `FIRECRAWL_API_KEY` (pages that block normal scrapers, e.g. ServiceNow). Scheduled workflows only run from the
 default branch, so merge this branch first. 
@@ -36,14 +36,25 @@ A tracked flagship whose next date is not published yet stays in the sheet with 
 "Date TBD", file `tracker_tbd.csv`, and in `tracker_all.csv`). When a later monthly run finds the date, the dated
 row replaces the TBD one.
 
-## Twice-monthly email
-`.github/workflows/digest.yml` emails the events in the **next 4 weeks** (dated rows only, including events already
-under way) on the **1st** (right after the monthly refresh finishes, so the data is fresh) and on the **15th**.
-Recipients are in **Bcc**, so nobody sees the others' addresses. Repo secrets (Settings > Secrets and variables > Actions):
-`EMAIL_TO` (comma-separated addresses), `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT` (587 or 465), `SMTP_USER`, `SMTP_PASSWORD`.
-Until all are set, nothing is sent. Test it from the Actions tab: "Run workflow" builds a preview (downloadable
-`digest-preview` artifact) and only emails if you tick **send**. Test refreshes you start by hand never trigger an
-email; only the scheduled monthly refresh does. Locally: `python scripts/send_digest.py` writes `digest_preview.html`.
+## Schedule
+The refresh runs **twice a month, on the 1st and the 15th** (13:00 UTC; GitHub often starts it a few hours late).
+As soon as a scheduled refresh finishes, the email workflow sends the events in the **next 4 weeks**, so the email
+always uses fresh data (typically the same day, occasionally the next). Manual refreshes never trigger an email.
+
+## Email (free)
+`.github/workflows/digest.yml` emails dated events in the next 28 days (including events already under way). Recipients
+are in **Bcc**, so nobody sees the others' addresses. Repo secrets (Settings > Secrets and variables > Actions):
+`EMAIL_TO` (comma-separated addresses), `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`.
+Free options: **Brevo** (300 emails/day; host `smtp-relay.brevo.com`, port `587`, login + SMTP key from Brevo's
+SMTP & API page) or **Gmail** (host `smtp.gmail.com`, port `587`, your address + an app password).
+Until all are set, nothing is sent. Test from the Actions tab: "Run workflow" builds a preview (downloadable
+`digest-preview` artifact) and only emails if you tick **send**. Locally: `python scripts/send_digest.py`.
+
+## Keeping junk out
+Search results must look like an event (a tracked company or channel/partner word in the title, an event word, no
+articles / calendars / "register now" pages / meetups / webinars / date-in-title pages), carry their year, and must not
+duplicate a flagship that has its own page. Flagship dates found by search are only trusted from the company's own site;
+otherwise the row stays "Date TBD". `python scripts/prune_junk.py [--dry-run]` re-applies these rules to existing rows.
 
 ## What gets kept
 Mirrors the manually kept 2026 tracker (`scripts/coverage_check.py <xlsx>` replays any such sheet through the filters):
