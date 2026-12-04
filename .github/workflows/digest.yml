@@ -1,0 +1,60 @@
+name: Twice-monthly events email
+
+# Sends the events in the next 4 weeks on the 1st (right after the monthly refresh finishes, so the data is fresh)
+# and on the 15th. Manual runs only send an email if you tick "send"; otherwise they just build a preview.
+on:
+  workflow_run:
+    workflows: ["Monthly event refresh"]
+    types: [completed]
+  schedule:
+    - cron: "0 14 15 * *"   # 15th of every month, 14:00 UTC
+  workflow_dispatch:
+    inputs:
+      send:
+        description: "Actually send the email (unticked = preview only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: events-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    # After a refresh: only the scheduled monthly one that succeeded (manual test refreshes must not email anyone)
+    if: >
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'schedule')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Build and send the digest
+        env:
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SEND: ${{ github.event_name != 'workflow_dispatch' || inputs.send }}
+        run: |
+          if [ "$SEND" = "true" ]; then python scripts/send_digest.py --send; else python scripts/send_digest.py; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-preview
+          path: digest_preview.html

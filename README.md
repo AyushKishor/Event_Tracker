@@ -36,6 +36,15 @@ A tracked flagship whose next date is not published yet stays in the sheet with 
 "Date TBD", file `tracker_tbd.csv`, and in `tracker_all.csv`). When a later monthly run finds the date, the dated
 row replaces the TBD one.
 
+## Twice-monthly email
+`.github/workflows/digest.yml` emails the events in the **next 4 weeks** (dated rows only, including events already
+under way) on the **1st** (right after the monthly refresh finishes, so the data is fresh) and on the **15th**.
+Recipients are in **Bcc**, so nobody sees the others' addresses. Repo secrets (Settings > Secrets and variables > Actions):
+`EMAIL_TO` (comma-separated addresses), `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT` (587 or 465), `SMTP_USER`, `SMTP_PASSWORD`.
+Until all are set, nothing is sent. Test it from the Actions tab: "Run workflow" builds a preview (downloadable
+`digest-preview` artifact) and only emails if you tick **send**. Test refreshes you start by hand never trigger an
+email; only the scheduled monthly refresh does. Locally: `python scripts/send_digest.py` writes `digest_preview.html`.
+
 ## What gets kept
 Mirrors the manually kept 2026 tracker (`scripts/coverage_check.py <xlsx>` replays any such sheet through the filters):
 - Events naming a tracked account (the six core partners plus the other target accounts in `config.yaml`), anywhere in the world; Region is `Other` outside the five priority regions.

@@ -456,3 +456,53 @@ def test_search_results_need_real_event_titles_and_explicit_years():
                         ("Google Cloud Next 2026", "Google partners April 22-24, 2027 Las Vegas"),  # year mismatch
                         ("TD SYNNEX", "Google Cloud partner Oct 20, 2027 Seattle")]:                # not an event
         assert extract.parse_events(page(title, body), "u", c, src, today) == [], title
+
+
+def _digest_rows(tmp_path):
+    path = tmp_path / "t.xlsx"
+    E = lambda n, a, b=None, **k: extract.Event(name=n, start=a, end=b, city=k.get("city", "Seattle"), region="Seattle",
+                                                  host=k.get("host", ""), url=k.get("url", ""), companies=k.get("c", []))
+    workbook.merge(path, [
+        E("Under way", date(2026, 12, 3), date(2026, 12, 5), url="https://x.com/a", host="AWS & Co", c=["AWS"]),
+        E("In window", date(2026, 12, 20), host="Oracle", city="Austin"),
+        E("Last day of window", date(2027, 1, 1)),
+        E("Just outside", date(2027, 1, 2)),
+        E("Already over", date(2026, 12, 1), date(2026, 12, 2)),
+        extract.Event(name="Date TBD flagship", start=None),
+    ])
+    return workbook.load_rows(path)
+
+
+def test_digest_picks_next_four_weeks_only(tmp_path):
+    from tracker import digest
+    rows = digest.upcoming(_digest_rows(tmp_path), date(2026, 12, 4))
+    assert [r[0] for r in rows] == ["Under way", "In window", "Last day of window"]
+
+
+def test_digest_email_text_html_and_bcc(tmp_path):
+    from tracker import digest
+    rows = digest.upcoming(_digest_rows(tmp_path), date(2026, 12, 4))
+    msg = digest.build_message(rows, date(2026, 12, 4), "me@example.com", ["a@x.com", "b@y.com"])
+    assert msg["Bcc"] == "a@x.com, b@y.com" and msg["To"] == "me@example.com"   # recipients stay hidden from each other
+    assert msg["Subject"] == "Partner & channel events, next 4 weeks (Dec 4 – Jan 1, 2027)"
+    html_body = msg.get_body(("html",)).get_content()
+    assert '<a href="https://x.com/a"' in html_body and "AWS &amp; Co" in html_body   # escaped
+    assert "Dec 3–5, 2026" in msg.get_body(("plain",)).get_content()
+
+
+def test_digest_empty_window_and_recipient_parsing():
+    from tracker import digest
+    subject, text, body = digest.render([], date(2026, 12, 4))
+    assert "No tracked events" in text and "No tracked events" in body
+    assert digest.parse_recipients("a@x.com; b@y.com,\n c@z.com , junk") == ["a@x.com", "b@y.com", "c@z.com"]
+
+
+def test_digest_script_never_sends_without_flag_or_settings(tmp_path, monkeypatch):
+    import subprocess
+    env = {k: v for k, v in __import__("os").environ.items() if not k.startswith(("SMTP_", "EMAIL_"))}
+    run = lambda *a: subprocess.run([sys.executable, str(ROOT / "scripts" / "send_digest.py"), "--today", "2026-12-04",
+                                     "--preview", str(tmp_path / "p.html"), *a], env=env, capture_output=True, text=True)
+    r = run()
+    assert r.returncode == 0 and "Preview only" in r.stdout and (tmp_path / "p.html").exists()
+    r = run("--send")
+    assert r.returncode == 1 and "NOT sent" in r.stderr and "SMTP_HOST" in r.stderr and "EMAIL_TO" in r.stderr
