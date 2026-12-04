@@ -578,8 +578,7 @@ def test_email_design_groups_by_month_and_flags_status(tmp_path):
                           E("Later", date(2027, 1, 20), date(2027, 1, 22))], today)
     rows = digest.upcoming(workbook.load_rows(path), today)
     subject, text, body = digest.render(rows, today)
-    assert body.index("NOVEMBER 2026") < body.index("DECEMBER 2026") < body.index("JANUARY 2027") or \
-        body.upper().index("NOVEMBER 2026") < body.upper().index("DECEMBER 2026") < body.upper().index("JANUARY 2027")
+    assert body.index("November 2026") < body.index("December 2026") < body.index("January 2027")  # month sections in order
     assert "HAPPENING NOW" in body and "THIS WEEK" in body                      # status tags
     assert "30→4" in body and "20–22" in body                         # date tiles for ranges
     assert ">AWS<" in body and ">Microsoft<" in body                              # company chips
