@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Email the events happening in the next 4 weeks. Run twice a month by .github/workflows/digest.yml.
+"""Email the events happening in the next 8 weeks. Run twice a month by .github/workflows/digest.yml.
 
 Env: EMAIL_TO (comma-separated recipients), EMAIL_FROM, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD.
 Without --send (or with missing settings) it only writes a preview, digest_preview.html, and sends nothing.
@@ -28,7 +28,7 @@ def main() -> int:
     sender = os.environ.get("EMAIL_FROM") or os.environ.get("SMTP_USER", "")
     msg = digest.build_message(rows, args.today, sender or "events@example.com", recipients or ["preview@example.com"])
     args.preview.write_text(msg.get_body(("html",)).get_content(), encoding="utf-8")
-    print(f"{len(rows)} event(s) in the next 4 weeks; preview written to {args.preview.name}")
+    print(f"{len(rows)} event(s) in the next 8 weeks; preview written to {args.preview.name}")
 
     if not args.send:
         print("Preview only (no --send).")

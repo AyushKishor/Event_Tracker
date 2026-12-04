@@ -12,7 +12,7 @@ from pathlib import Path
 from . import workbook
 
 H = workbook.IDX
-DAYS = 28
+DAYS = 56
 
 
 def upcoming(rows: list[list], today: date, days: int = DAYS) -> list[list]:
@@ -43,7 +43,7 @@ def render(rows: list[list], today: date, days: int = DAYS) -> tuple[str, str, s
     """(subject, plain text, html) for the events in the window."""
     end = today + timedelta(days=days)
     span = f"{today:%b} {today.day} – {end:%b} {end.day}, {end.year}"
-    subject = f"Partner & channel events, next 4 weeks ({span})"
+    subject = f"Partner & channel events, next {days // 7} weeks ({span})"
     esc = html.escape
     if not rows:
         msg = "No tracked events fall in this window."

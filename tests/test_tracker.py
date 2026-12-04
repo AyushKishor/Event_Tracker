@@ -187,7 +187,8 @@ def test_itemlist_jsonld_and_description_tagging():
 def test_date_ranges_and_year_inference():
     t = date(2026, 10, 27)
     assert extract._range_from_match("Nov 30 – Dec 4, 2026", t) == (date(2026, 11, 30), date(2026, 12, 4))
-    assert extract._range_from_match("October 25–28", t) == (date(2027, 10, 25), date(2027, 10, 28))
+    assert extract._range_from_match("October 25–28", t) == (date(2026, 10, 25), date(2026, 10, 28))  # under way on Oct 27
+    assert extract._range_from_match("October 25–28", date(2026, 10, 29)) == (date(2027, 10, 25), date(2027, 10, 28))
     assert extract._range_from_match("November 30–December 3", t) == (date(2026, 11, 30), date(2026, 12, 3))
     assert extract._range_from_match("October 20-22", t, year=2026)[0] == date(2026, 10, 20)
 
@@ -465,8 +466,8 @@ def _digest_rows(tmp_path):
     workbook.merge(path, [
         E("Under way", date(2026, 12, 3), date(2026, 12, 5), url="https://x.com/a", host="AWS & Co", c=["AWS"]),
         E("In window", date(2026, 12, 20), host="Oracle", city="Austin"),
-        E("Last day of window", date(2027, 1, 1)),
-        E("Just outside", date(2027, 1, 2)),
+        E("Last day of window", date(2027, 1, 29)),
+        E("Just outside", date(2027, 1, 30)),
         E("Already over", date(2026, 12, 1), date(2026, 12, 2)),
         extract.Event(name="Date TBD flagship", start=None),
     ])
@@ -484,7 +485,7 @@ def test_digest_email_text_html_and_bcc(tmp_path):
     rows = digest.upcoming(_digest_rows(tmp_path), date(2026, 12, 4))
     msg = digest.build_message(rows, date(2026, 12, 4), "me@example.com", ["a@x.com", "b@y.com"])
     assert msg["Bcc"] == "a@x.com, b@y.com" and msg["To"] == "me@example.com"   # recipients stay hidden from each other
-    assert msg["Subject"] == "Partner & channel events, next 4 weeks (Dec 4 – Jan 1, 2027)"
+    assert msg["Subject"] == "Partner & channel events, next 8 weeks (Dec 4 \u2013 Jan 29, 2027)"
     html_body = msg.get_body(("html",)).get_content()
     assert '<a href="https://x.com/a"' in html_body and "AWS &amp; Co" in html_body   # escaped
     assert "Dec 3–5, 2026" in msg.get_body(("plain",)).get_content()
@@ -541,3 +542,27 @@ def test_flagship_copies_and_official_site_check():
     assert refresh.same_site("https://www.servicenow.com/events/knowledge.html?x=1", src, "ServiceNow")
     assert not refresh.same_site("https://www.vdura.com/ai-infrastructure-events-calendar/knowledge", src, "ServiceNow")
     assert not refresh.same_site("https://tradefest.io/en/event/pureaccelerate", {"url": "https://www.purestorage.com/x"}, "Pure Storage")
+
+
+def test_event_under_way_counts_and_legacy_date_is_corrected(tmp_path):
+    # re:Invent Nov 30 - Dec 4 is under way on Dec 4: still listed, and the page's date replaces the legacy sheet's Dec 1-4
+    today = date(2026, 12, 4)
+    assert extract._range_from_match("Nov 30 \u2013 Dec 4", today) == (date(2026, 11, 30), date(2026, 12, 4))
+    page = "<p>AWS re:Invent | Nov 30 \u2013 Dec 4, 2026 | Las Vegas, NV</p><p>Nov 3, 2027 Something else</p>"
+    out = extract.parse_events(page, "u", cfg(), {"label": "a", "host": "AWS", "name": "AWS re:Invent", "single": True}, today)
+    assert [(e.start, e.end) for e in out] == [(date(2026, 11, 30), date(2026, 12, 4))]
+
+    path = tmp_path / "t.xlsx"
+    legacy = extract.Event(name="AWS re:Invent", start=date(2026, 12, 1), end=date(2026, 12, 4), city="Las Vegas",
+                           region="Other US", source="Legacy tracker 2026")
+    workbook.merge(path, [legacy], today)
+    scraped = extract.Event(name="AWS re:Invent 2026", start=date(2026, 11, 30), end=date(2026, 12, 4), city="Las Vegas",
+                            region="Other US", source="AWS re:Invent")
+    assert workbook.merge(path, [scraped], today) == (0, 1)       # same event: no duplicate ...
+    row = workbook.load_rows(path)[0]
+    assert (row[workbook.IDX["Date"]].date(), row[workbook.IDX["End Date"]].date()) == (date(2026, 11, 30), date(2026, 12, 4))
+
+
+def test_best_of_reinvent_recap_is_not_an_event():
+    assert not extract.classify("Best of re:Invent", "AWS", "", "Las Vegas", "", {}, cfg()).keep
+    assert extract.classify("Best of Breed Conference", "The Channel Company", "", "Las Vegas", "", {}, cfg()).keep

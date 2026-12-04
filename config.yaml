@@ -341,6 +341,9 @@ always_track:
   - "Evanta"
   - "Data Community Summit"
 
+# Never tracked, even if the name is a flagship (recaps and replays of an event that already happened).
+never_track: ["best of re:invent", recap, replay, "on demand"]
+
 # Small community events are skipped (unless the name is an always_track / channel_events name).
 skip_words: [meetup, "user group", "happy hour", mixer, networking, cocktail, "study group", "study jam", "hack night",
   coffee, brunch, "office hours", "touch grass", "demo night", hackathon, devfest, "bob tv", "w/", "x", "workshop with", club, "intro to", buildathon, webinar, "design chat", property, "real estate", community, student, university, reactor, "SBG", "chapter"]

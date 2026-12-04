@@ -104,7 +104,18 @@ def merge(path: Path, events: list[Event], today: date | None = None, earliest: 
             added += 1
             continue
         sig = (ev.start, name, _norm(ev.city))
-        if k in seen or any(_same_event(sig, existing) for existing in by_date):
+        if k in seen:
+            continue
+        match = next((i for i, r in enumerate(rows) if _to_date(r[IDX["Date"]])
+                      and _same_event(sig, sig_of(r))), None)
+        if match is not None:
+            old = rows[match]
+            # the manually-kept 2026 sheet can carry a wrong date (e.g. re:Invent Dec 1-4 vs the real Nov 30-Dec 4):
+            # a date read from the event's own page wins over it
+            if str(old[IDX["Source"]]).startswith("Legacy") and (
+                    _to_date(old[IDX["Date"]]), _to_date(old[IDX["End Date"]])) != (ev.start, ev.end):
+                old[IDX["Date"]], old[IDX["End Date"]] = ev.start, ev.end
+                by_date = [sig_of(r) for r in rows if _to_date(r[IDX["Date"]])]
             continue
         seen.add(k)
         by_date.append(sig)

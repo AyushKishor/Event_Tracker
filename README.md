@@ -38,11 +38,11 @@ row replaces the TBD one.
 
 ## Schedule
 The refresh runs **twice a month, on the 1st and the 15th** (13:00 UTC; GitHub often starts it a few hours late).
-As soon as a scheduled refresh finishes, the email workflow sends the events in the **next 4 weeks**, so the email
+As soon as a scheduled refresh finishes, the email workflow sends the events in the **next 8 weeks**, so the email
 always uses fresh data (typically the same day, occasionally the next). Manual refreshes never trigger an email.
 
 ## Email (free)
-`.github/workflows/digest.yml` emails dated events in the next 28 days (including events already under way). Recipients
+`.github/workflows/digest.yml` emails dated events in the next 56 days (including events already under way). Recipients
 are in **Bcc**, so nobody sees the others' addresses. Repo secrets (Settings > Secrets and variables > Actions):
 `EMAIL_TO` (comma-separated addresses), `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`.
 Free options: **Brevo** (300 emails/day; host `smtp-relay.brevo.com`, port `587`, login + SMTP key from Brevo's

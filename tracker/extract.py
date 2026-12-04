@@ -119,13 +119,18 @@ def _range_from_match(text: str, today: date | None = None, year: int | None = N
             return None
 
     start = build(mon1, d1, yr or year or today.year)
-    if start and not yr and not year and start < today:
-        start = build(mon1, d1, today.year + 1)
     end = None
     if d2 and start:
         end = build(mon2 or mon1, d2, start.year)
         if end and end < start:
             end = build(mon2 or mon1, d2, start.year + 1)
+    if start and not yr and not year and (end or start) < today:  # no year written and already over: next occurrence
+        start = build(mon1, d1, today.year + 1)
+        end = None
+        if d2 and start:
+            end = build(mon2 or mon1, d2, start.year)
+            if end and end < start:
+                end = build(mon2 or mon1, d2, start.year + 1)
     return start, end
 
 
@@ -303,7 +308,7 @@ def _named_date_events(soup: BeautifulSoup, source: dict, url: str, today: date,
             if not cands:
                 continue
             pos, start, end = min(cands, key=lambda c: min(abs(c[0] - m.start()), abs(c[0] - m.end())))
-            if start < today:  # nearest date is past: the event is over, don't borrow a neighbour's date
+            if (end or start) < today:  # nearest date is past: the event is over, don't borrow a neighbour's date
                 continue
             name = " ".join(m.group(0).split()).strip(" ,.")
             window = text[max(0, m.start() - 80): m.end() + 120]
@@ -317,7 +322,7 @@ def _named_date_events(soup: BeautifulSoup, source: dict, url: str, today: date,
             lo = max(0, m.start() - 60)
             window = text[lo: m.end() + 220]
             for pos, start, end in dates_in(window, lo):
-                if start >= today and (best is None or start < best[0]):
+                if (end or start) >= today and (best is None or start < best[0]):
                     best = (start, end, text[pos: pos + 120], window)
         if best:
             start, end, after, window = best
@@ -504,7 +509,7 @@ def search_title_ok(name: str, host: str, settings: dict) -> bool:
 def _keep(ev: Event, raw: list[Event], source: dict, settings: dict, url: str, today: date, horizon: date,
           page_text: str) -> bool:
     """Filter + tag one parsed event in place. True if it belongs in the tracker."""
-    if not (today <= ev.start <= horizon):
+    if not ((ev.end or ev.start) >= today and ev.start <= horizon):  # still under way counts
         return False
     years_named = {int(y) for y in re.findall(r"\b(20\d\d)\b", ev.name)}
     if years_named and ev.start.year not in years_named and not source.get("name"):
@@ -592,6 +597,8 @@ def classify(name: str, host: str, text: str, city: str, fmt: str, source: dict,
     if virtual and not region:
         region = "Virtual"
 
+    if has_keyword(name, settings.get("never_track", [])):
+        return Verdict(False, "recap / replay, not an event")
     always = has_keyword(name, settings.get("always_track", []))
     channel_event = has_keyword(name, settings.get("channel_events", []))
     first_host = re.split(r",| & | and | x | with ", host or "")[0]  # lead organiser; co-hosts don't make it a company event
